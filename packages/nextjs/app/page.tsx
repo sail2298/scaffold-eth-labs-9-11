@@ -5,8 +5,20 @@ import { Address, AddressInput } from "@scaffold-ui/components";
 import type { NextPage } from "next";
 import { getAddress, isAddress } from "viem";
 import { useAccount, useConnect } from "wagmi";
-import { AcademicCapIcon, CheckCircleIcon, MagnifyingGlassIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
-import { useScaffoldReadContract, useScaffoldWriteContract, useTargetNetwork } from "~~/hooks/scaffold-eth";
+import {
+  AcademicCapIcon,
+  ArrowPathIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  MagnifyingGlassIcon,
+  PencilSquareIcon,
+} from "@heroicons/react/24/outline";
+import {
+  useScaffoldEventHistory,
+  useScaffoldReadContract,
+  useScaffoldWriteContract,
+  useTargetNetwork,
+} from "~~/hooks/scaffold-eth";
 import { getParsedError, notification } from "~~/utils/scaffold-eth";
 
 const Home: NextPage = () => {
@@ -52,6 +64,20 @@ const Home: NextPage = () => {
   const [gradeValue, setGradeValue] = useState("");
   const [errorMessage, setErrorMessage] = useState<string>();
   const { writeContractAsync, isMining } = useScaffoldWriteContract({ contractName: "GradesManager" });
+  const {
+    data: gradeEvents,
+    isLoading: isLoadingEvents,
+    isFetchingNewEvent,
+    refetch: refetchEvents,
+    // Local Hardhat usage is exactly the development scenario supported by this hook.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+  } = useScaffoldEventHistory({
+    contractName: "GradesManager",
+    eventName: "GradeSet",
+    fromBlock: 0n,
+    blockData: true,
+    watch: true,
+  });
 
   const gradeNumber = Number(gradeValue);
   const isGradeValid = Number.isInteger(gradeNumber) && gradeNumber >= 0 && gradeNumber <= 100;
@@ -75,7 +101,7 @@ const Home: NextPage = () => {
 
       setLookupAddress(getAddress(studentAddress));
       setGradeValue("");
-      await Promise.all([refetchMyGrade(), refetchLookedUpGrade()]);
+      await Promise.all([refetchMyGrade(), refetchLookedUpGrade(), refetchEvents()]);
     } catch (error) {
       const message = error instanceof Error && !error.cause ? error.message : getParsedError(error);
       setErrorMessage(message);
@@ -91,9 +117,9 @@ const Home: NextPage = () => {
           <div className="hero-content w-full flex-col py-10 text-center">
             <AcademicCapIcon className="h-14 w-14 text-primary" />
             <div>
-              <p className="mb-2 text-sm font-semibold uppercase tracking-[0.3em] text-primary">Scaffold-ETH 2</p>
+              <div className="mb-2 text-sm font-semibold uppercase tracking-[0.3em] text-primary">Scaffold-ETH 2</div>
               <h1 className="text-4xl font-bold sm:text-5xl">Grades Manager</h1>
-              <p className="mt-3 text-base-content/70">Чтение и безопасная запись оценок в локальном блокчейне</p>
+              <div className="mt-3 text-base-content/70">Чтение и безопасная запись оценок в локальном блокчейне</div>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
@@ -122,10 +148,10 @@ const Home: NextPage = () => {
                 <CheckCircleIcon className="h-8 w-8 text-success" />
                 <h2 className="card-title">Моя оценка</h2>
               </div>
-              <p className="mt-4 text-6xl font-black text-primary">
+              <div className="mt-4 text-6xl font-black text-primary">
                 {isConnected ? (myGrade?.toString() ?? "—") : "—"}
-              </p>
-              <p className="text-sm text-base-content/60">READ-вызов не создаёт транзакцию и не расходует газ.</p>
+              </div>
+              <div className="text-sm text-base-content/60">READ-вызов не создаёт транзакцию и не расходует газ.</div>
             </div>
           </article>
 
@@ -141,9 +167,9 @@ const Home: NextPage = () => {
               <div id="lookup-address">
                 <AddressInput value={lookupAddress} onChange={setLookupAddress} placeholder="0x..." />
               </div>
-              <p className="mt-4 text-lg">
+              <div className="mt-4 text-lg">
                 Оценка: <strong>{lookupAddressArg ? (lookedUpGrade?.toString() ?? "…") : "—"}</strong>
-              </p>
+              </div>
             </div>
           </article>
         </section>
@@ -154,9 +180,9 @@ const Home: NextPage = () => {
               <PencilSquareIcon className="h-8 w-8 text-primary" />
               <div>
                 <h2 className="card-title">Выставить или обновить оценку</h2>
-                <p className="text-sm text-base-content/60">
+                <div className="text-sm text-base-content/60">
                   WRITE-вызов доступен только преподавателю и требует подписи.
-                </p>
+                </div>
               </div>
             </div>
 
@@ -202,6 +228,73 @@ const Home: NextPage = () => {
                 {isMining ? "Транзакция выполняется…" : "Сохранить оценку"}
               </button>
             </div>
+          </div>
+        </section>
+
+        <section className="card border border-base-300 bg-base-100 shadow-xl">
+          <div className="card-body">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <ClockIcon className="h-8 w-8 text-secondary" />
+                <div>
+                  <h2 className="card-title">История изменений оценок</h2>
+                  <div className="text-sm text-base-content/60">
+                    События GradeSet обновляются при появлении нового блока.
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {isFetchingNewEvent && <ArrowPathIcon className="h-5 w-5 animate-spin text-secondary" />}
+                <span className="badge badge-secondary badge-lg">GradeSet: {gradeEvents?.length ?? 0}</span>
+              </div>
+            </div>
+
+            {isLoadingEvents ? (
+              <div className="mt-6 flex items-center justify-center gap-3 py-8 text-base-content/60">
+                <span className="loading loading-spinner loading-md" />
+                Загружаем события…
+              </div>
+            ) : gradeEvents?.length ? (
+              <div className="mt-6 overflow-x-auto">
+                <table className="table table-zebra">
+                  <thead>
+                    <tr>
+                      <th>Блок / время</th>
+                      <th>Студент</th>
+                      <th className="text-center">Оценка</th>
+                      <th>Преподаватель</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gradeEvents.slice(0, 8).map(event => (
+                      <tr key={`${event.transactionHash}-${event.logIndex}`}>
+                        <td>
+                          <div className="font-semibold">#{event.blockNumber?.toString()}</div>
+                          <div className="text-xs text-base-content/50">
+                            {event.blockData?.timestamp
+                              ? new Date(Number(event.blockData.timestamp) * 1000).toLocaleString("ru-RU")
+                              : "—"}
+                          </div>
+                        </td>
+                        <td>
+                          <Address address={event.args.student} chain={targetNetwork} size="sm" />
+                        </td>
+                        <td className="text-center">
+                          <span className="badge badge-primary badge-lg font-bold">
+                            {event.args.grade?.toString() ?? "—"}
+                          </span>
+                        </td>
+                        <td>
+                          <Address address={event.args.teacher} chain={targetNetwork} size="sm" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="alert mt-6">Изменений пока нет. Сохраните первую оценку выше.</div>
+            )}
           </div>
         </section>
       </div>
