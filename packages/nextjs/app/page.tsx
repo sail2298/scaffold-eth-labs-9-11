@@ -5,18 +5,21 @@ import { Address } from "@scaffold-ui/components";
 import type { NextPage } from "next";
 import { useAccount } from "wagmi";
 import { BugAntIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { useTargetNetwork } from "~~/hooks/scaffold-eth";
+import { useScaffoldReadContract, useTargetNetwork } from "~~/hooks/scaffold-eth";
 
 const Home: NextPage = () => {
   const { address: connectedAddress } = useAccount();
   const { targetNetwork } = useTargetNetwork();
+  const { data: greeting } = useScaffoldReadContract({
+    contractName: "YourContract",
+    functionName: "greeting",
+  });
 
   return (
     <div className="flex items-center flex-col grow pt-10">
       <div className="px-5">
         <h1 className="text-center">
-          <span className="block text-2xl mb-2">Welcome to</span>
-          <span className="block text-4xl font-bold">Scaffold-ETH 2</span>
+          <span className="block text-4xl font-bold">{greeting ?? "Загрузка приветствия…"}</span>
         </h1>
         <div className="flex justify-center items-center space-x-2 flex-col">
           <p className="my-2 font-medium">Connected Address:</p>
